@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Homebook — Suyog &amp; Serena</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+  :root{
+    --paper:#f5f6f2;
+    --card:#ffffff;
+    --ink:#1d2333;
+    --muted:#6b7180;
+    --line:#e4e6df;
+    --suyog:#2f5fe0;
+    --suyog-soft:#e8eefc;
+    --serena:#7a3fd1;
+    --serena-soft:#f1e9fb;
+    --income:#177a52;
+    --income-soft:#e4f3ec;
+    --expense:#b3402f;
+    --expense-soft:#f9e9e5;
+    --danger:#b3402f;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    background:var(--paper);color:var(--ink);
+    font-size:16px;line-height:1.45;
+    padding-bottom:88px;
+  }
+  .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+
+  /* ---------- Header ---------- */
+  header{
+    background:var(--card);border-bottom:1px solid var(--line);
+    padding:14px 16px 12px;
+  }
+  .wrap{max-width:760px;margin:0 auto;padding:0 16px}
+  header .wrap{display:flex;align-items:center;justify-content:space-between;padding:0;gap:10px}
+  header h1{font-size:1.05rem;font-weight:700;letter-spacing:-.01em}
+  header h1 span{color:var(--muted);font-weight:500}
+  .head-right{display:flex;align-items:center;gap:8px}
+  #todayLabel{font-size:.8rem;color:var(--muted)}
+  #syncDot{width:9px;height:9px;border-radius:50%;background:#c4c8bf;flex:none}
+  #syncDot.on{background:var(--income)}
+  #syncDot.err{background:var(--danger)}
+
+  /* ---------- Balance strip ---------- */
+  .balance-strip{max-width:760px;margin:16px auto 0;padding:0 16px}
+  .balance-card{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    display:flex;overflow:hidden;
+  }
+  .balance-half{flex:1;padding:16px 18px 14px;border-top:4px solid transparent}
+  .balance-half:first-child{border-right:1px dashed var(--line)}
+  .balance-half.suyog{border-top-color:var(--suyog)}
+  .balance-half.serena{border-top-color:var(--serena)}
+  .balance-half .who{font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+  .balance-half.suyog .who{color:var(--suyog)}
+  .balance-half.serena .who{color:var(--serena)}
+  .balance-half .amt{font-size:1.55rem;font-weight:700;letter-spacing:-.02em;margin-top:2px}
+  .balance-half .amt.neg{color:var(--expense)}
+  .balance-half .sub{font-size:.75rem;color:var(--muted);margin-top:2px}
+
+  /* ---------- Tabs ---------- */
+  nav.tabs{
+    position:fixed;bottom:0;left:0;right:0;z-index:20;
+    background:var(--card);border-top:1px solid var(--line);
+    display:flex;justify-content:center;
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  nav.tabs .inner{display:flex;width:100%;max-width:760px}
+  nav.tabs button{
+    flex:1;background:none;border:none;font:inherit;cursor:pointer;
+    padding:10px 4px 12px;color:var(--muted);font-size:.78rem;font-weight:600;
+    display:flex;flex-direction:column;align-items:center;gap:3px;
+  }
+  nav.tabs button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  nav.tabs button.active{color:var(--ink)}
+  nav.tabs button:focus-visible{outline:2px solid var(--suyog);outline-offset:-2px;border-radius:8px}
+
+  main{max-width:760px;margin:0 auto;padding:16px}
+  section.view{display:none}
+  section.view.active{display:block}
+  h2{font-size:.82rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:22px 0 10px}
+  h2:first-child{margin-top:6px}
+
+  /* ---------- Cards & tables ---------- */
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px}
+  .stat-row{display:flex;justify-content:space-between;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line);gap:12px}
+  .stat-row:last-child{border-bottom:none}
+  .stat-row .label{font-size:.92rem;color:var(--muted)}
+  .stat-row .value{font-weight:700}
+  .stat-row.total .label,.stat-row.total .value{color:var(--ink);font-size:1rem}
+  .stat-row .value.pos{color:var(--income)}
+  .stat-row .value.neg{color:var(--expense)}
+
+  table.breakdown{width:100%;border-collapse:collapse;font-size:.9rem}
+  table.breakdown th,table.breakdown td{padding:7px 6px;text-align:right;border-bottom:1px solid var(--line)}
+  table.breakdown th:first-child,table.breakdown td:first-child{text-align:left}
+  table.breakdown thead th{font-size:.72rem;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  table.breakdown tbody tr:last-child td{border-bottom:none}
+  table.breakdown tfoot td{border-top:2px solid var(--ink);border-bottom:none;font-weight:700;padding-top:8px}
+
+  .card-title{display:flex;align-items:center;gap:8px;font-weight:700;margin-bottom:10px}
+  .dot{width:10px;height:10px;border-radius:50%;flex:none}
+  .dot.suyog{background:var(--suyog)}
+  .dot.serena{background:var(--serena)}
+  .empty{color:var(--muted);font-size:.9rem;text-align:center;padding:24px 8px}
+
+  /* ---------- Forms ---------- */
+  .seg{display:flex;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px}
+  .seg button{
+    flex:1;border:none;background:none;font:inherit;font-weight:600;font-size:.95rem;
+    padding:12px 8px;border-radius:9px;color:var(--muted);cursor:pointer;min-height:48px;
+  }
+  .seg button:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+  .seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+  .seg button.on[data-val="Suyog"]{color:var(--suyog)}
+  .seg button.on[data-val="Serena"]{color:var(--serena)}
+  .seg button:disabled{opacity:.35;cursor:not-allowed}
+
+  label.field{display:block;margin-top:14px}
+  label.field .lab{display:block;font-size:.8rem;font-weight:600;color:var(--muted);margin-bottom:6px}
+  input[type=number],input[type=date],input[type=text],select{
+    width:100%;font:inherit;font-size:1.05rem;color:var(--ink);
+    background:var(--card);border:1px solid var(--line);border-radius:12px;
+    padding:13px 14px;min-height:52px;
+  }
+  input:focus,select:focus{outline:2px solid var(--ink);outline-offset:-1px}
+  input#incAmount,input#expAmount{font-size:1.5rem;font-weight:700}
+
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    font:inherit;font-weight:700;font-size:1rem;cursor:pointer;
+    border:none;border-radius:12px;padding:15px 18px;min-height:52px;width:100%;
+  }
+  .btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+  .btn.income{background:var(--income);color:#fff}
+  .btn.expense{background:var(--expense);color:#fff}
+  .btn.plain{background:var(--ink);color:#fff}
+  .btn.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+  .btn.danger{background:var(--card);color:var(--danger);border:1.5px solid var(--danger)}
+  .btn+.btn{margin-top:10px}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+
+  .form-switch{display:flex;gap:3px;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:3px;margin-bottom:16px}
+  .form-switch button{flex:1;border:none;background:none;font:inherit;font-weight:700;padding:12px;border-radius:9px;color:var(--muted);cursor:pointer;min-height:48px}
+  .form-switch button.on.inc{background:var(--income-soft);color:var(--income)}
+  .form-switch button.on.exp{background:var(--expense-soft);color:var(--expense)}
+  .form-switch button:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+  .hint{font-size:.78rem;color:var(--muted);margin-top:6px}
+
+  /* ---------- History ---------- */
+  .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:12px;-webkit-overflow-scrolling:touch}
+  .chips button{
+    flex:none;font:inherit;font-size:.85rem;font-weight:600;cursor:pointer;
+    background:var(--card);border:1px solid var(--line);border-radius:999px;
+    padding:9px 16px;color:var(--muted);min-height:40px;
+  }
+  .chips button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  .chips button.on[data-f="Suyog"]{background:var(--suyog);border-color:var(--suyog)}
+  .chips button.on[data-f="Serena"]{background:var(--serena);border-color:var(--serena)}
+  .day-head{font-size:.78rem;font-weight:700;color:var(--muted);letter-spacing:.04em;margin:18px 0 8px}
+  .txn{
+    background:var(--card);border:1px solid var(--line);border-radius:12px;
+    padding:12px 14px;margin-bottom:8px;display:flex;align-items:center;gap:12px;
+  }
+  .txn .mid{flex:1;min-width:0}
+  .txn .top-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .txn .cat{font-weight:600;font-size:.95rem}
+  .badge{font-size:.68rem;font-weight:700;letter-spacing:.04em;padding:2.5px 8px;border-radius:999px;text-transform:uppercase}
+  .badge.suyog{background:var(--suyog-soft);color:var(--suyog)}
+  .badge.serena{background:var(--serena-soft);color:var(--serena)}
+  .badge.method{background:var(--paper);color:var(--muted);border:1px solid var(--line);text-transform:none}
+  .txn .notes{font-size:.8rem;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .txn .amt{font-weight:700;font-size:1rem;white-space:nowrap}
+  .txn .amt.inc{color:var(--income)}
+  .txn .amt.exp{color:var(--expense)}
+  .txn .del{
+    border:none;background:none;color:var(--muted);cursor:pointer;padding:8px;margin:-8px -6px -8px 0;
+    border-radius:8px;flex:none;
+  }
+  .txn .del svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
+  .txn .del:hover{color:var(--danger)}
+  .txn .del:focus-visible{outline:2px solid var(--danger)}
+
+  /* ---------- Data view ---------- */
+  .data-note{font-size:.85rem;color:var(--muted);margin-bottom:12px}
+  .currency-row{display:flex;align-items:center;gap:12px}
+  .currency-row select{width:auto;min-width:120px}
+  .sync-status{display:flex;align-items:center;gap:8px;font-size:.9rem;font-weight:600;margin-bottom:12px}
+  .sync-status .pill{width:10px;height:10px;border-radius:50%;background:#c4c8bf}
+  .sync-status.on .pill{background:var(--income)}
+  .sync-status.err .pill{background:var(--danger)}
+
+  /* ---------- Toast ---------- */
+  #toast{
+    position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(20px);
+    background:var(--ink);color:#fff;padding:11px 20px;border-radius:999px;
+    font-size:.9rem;font-weight:600;opacity:0;pointer-events:none;
+    transition:opacity .25s,transform .25s;z-index:50;white-space:nowrap;
+  }
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  @media (prefers-reduced-motion:reduce){#toast{transition:none}}
+
+  @media (min-width:640px){
+    .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+    .grid-2 .card{margin-bottom:0}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <h1>Homebook <span>· Suyog &amp; Serena</span></h1>
+    <div class="head-right">
+      <span id="todayLabel" class="num"></span>
+      <span id="syncDot" title="Sync status"></span>
+    </div>
+  </div>
+</header>
+
+<div class="balance-strip">
+  <div class="balance-card" aria-label="Current balances">
+    <div class="balance-half suyog">
+      <div class="who">Suyog</div>
+      <div class="amt num" id="balSuyog">0</div>
+      <div class="sub num" id="balSuyogSub"></div>
+    </div>
+    <div class="balance-half serena">
+      <div class="who">Serena</div>
+      <div class="amt num" id="balSerena">0</div>
+      <div class="sub num" id="balSerenaSub"></div>
+    </div>
+  </div>
+</div>
+
+<main>
+  <!-- ============ DASHBOARD ============ -->
+  <section class="view active" id="view-dashboard">
+    <h2>Serena</h2>
+    <div class="card">
+      <div class="card-title"><span class="dot serena"></span>Earnings</div>
+      <div class="stat-row"><span class="label">Cash</span><span class="value num" id="serEarnCash">0</span></div>
+      <div class="stat-row"><span class="label">Online</span><span class="value num" id="serEarnOnline">0</span></div>
+      <div class="stat-row total"><span class="label">Total earnings</span><span class="value num" id="serEarnTotal">0</span></div>
+    </div>
+    <div class="card">
+      <div class="card-title"><span class="dot serena"></span>Spending by category</div>
+      <div id="serSpendTable"></div>
+    </div>
+
+    <h2>Suyog</h2>
+    <div class="card">
+      <div class="card-title"><span class="dot suyog"></span>Earnings</div>
+      <div class="stat-row total"><span class="label">Online earnings</span><span class="value num" id="suyEarnOnline">0</span></div>
+    </div>
+    <div class="card">
+      <div class="card-title"><span class="dot suyog"></span>Online spending by category</div>
+      <div id="suySpendTable"></div>
+    </div>
+
+    <h2>Balance overview</h2>
+    <div class="card">
+      <div class="stat-row"><span class="label">Suyog · earnings − expenses</span><span class="value num" id="ovSuyog">0</span></div>
+      <div class="stat-row"><span class="label">Serena · earnings − expenses</span><span class="value num" id="ovSerena">0</span></div>
+      <div class="stat-row total"><span class="label">Household total</span><span class="value num" id="ovTotal">0</span></div>
+    </div>
+  </section>
+
+  <!-- ============ ADD ENTRY ============ -->
+  <section class="view" id="view-add">
+    <div class="form-switch" role="tablist" aria-label="Entry type">
+      <button type="button" id="swIncome" class="on inc" role="tab" aria-selected="true">+ Income</button>
+      <button type="button" id="swExpense" class="exp" role="tab" aria-selected="false">− Expense</button>
+    </div>
+
+    <form id="incomeForm" autocomplete="off">
+      <div class="card">
+        <label class="field" style="margin-top:0"><span class="lab">Person</span></label>
+        <div class="seg" id="incPerson">
+          <button type="button" data-val="Suyog" class="on">Suyog</button>
+          <button type="button" data-val="Serena">Serena</button>
+        </div>
+
+        <label class="field"><span class="lab">Received as</span></label>
+        <div class="seg" id="incType">
+          <button type="button" data-val="Online" class="on">Online</button>
+          <button type="button" data-val="Cash">Cash</button>
+        </div>
+        <p class="hint" id="incTypeHint">Suyog's income is online only.</p>
+
+        <label class="field" for="incAmount"><span class="lab">Amount</span>
+          <input type="number" id="incAmount" inputmode="decimal" min="0" step="0.01" placeholder="0.00" required>
+        </label>
+
+        <label class="field" for="incDate"><span class="lab">Date</span>
+          <input type="date" id="incDate" required>
+        </label>
+
+        <label class="field" for="incNotes"><span class="lab">Notes (optional)</span>
+          <input type="text" id="incNotes" maxlength="120" placeholder="e.g. July salary">
+        </label>
+      </div>
+      <button type="submit" class="btn income">Save income</button>
+    </form>
+
+    <form id="expenseForm" autocomplete="off" hidden>
+      <div class="card">
+        <label class="field" style="margin-top:0"><span class="lab">Person</span></label>
+        <div class="seg" id="expPerson">
+          <button type="button" data-val="Suyog" class="on">Suyog</button>
+          <button type="button" data-val="Serena">Serena</button>
+        </div>
+
+        <label class="field"><span class="lab">Paid with</span></label>
+        <div class="seg" id="expMethod">
+          <button type="button" data-val="Online" class="on">Online / Card</button>
+          <button type="button" data-val="Cash">Cash</button>
+        </div>
+
+        <label class="field" for="expCategory"><span class="lab">Category</span>
+          <select id="expCategory">
+            <option>House Rent</option>
+            <option>Car Rent</option>
+            <option>Groceries</option>
+            <option>Outside Eateries</option>
+            <option>Utilities</option>
+            <option>Subscriptions</option>
+            <option value="__custom">Other (type your own)…</option>
+          </select>
+        </label>
+        <label class="field" for="expCustomCat" id="customCatField" hidden><span class="lab">Custom category</span>
+          <input type="text" id="expCustomCat" maxlength="40" placeholder="e.g. Pet supplies">
+        </label>
+
+        <label class="field" for="expAmount"><span class="lab">Amount</span>
+          <input type="number" id="expAmount" inputmode="decimal" min="0" step="0.01" placeholder="0.00" required>
+        </label>
+
+        <label class="field" for="expDate"><span class="lab">Date</span>
+          <input type="date" id="expDate" required>
+        </label>
+
+        <label class="field" for="expNotes"><span class="lab">Notes (optional)</span>
+          <input type="text" id="expNotes" maxlength="120" placeholder="e.g. Weekly shop">
+        </label>
+      </div>
+      <button type="submit" class="btn expense">Save expense</button>
+    </form>
+  </section>
+
+  <!-- ============ HISTORY ============ -->
+  <section class="view" id="view-history">
+    <div class="chips" id="filterChips" role="group" aria-label="Filter history">
+      <button data-f="all" class="on">All</button>
+      <button data-f="Suyog">Suyog</button>
+      <button data-f="Serena">Serena</button>
+      <button data-f="income">Income</button>
+      <button data-f="expense">Expenses</button>
+    </div>
+    <div id="historyList"></div>
+  </section>
+
+  <!-- ============ DATA ============ -->
+  <section class="view" id="view-data">
+    <h2>Cloud sync</h2>
+    <div class="card">
+      <div class="sync-status" id="syncStatus"><span class="pill"></span><span id="syncStatusText">Checking…</span></div>
+      <p class="data-note" id="syncNote">Enter the same household code on every device to share one ledger. Make it long and hard to guess — it works like a password.</p>
+      <label class="field" for="hhCode" style="margin-top:0"><span class="lab">Household code</span>
+        <input type="text" id="hhCode" maxlength="60" placeholder="e.g. suyog-serena-mango-7482" autocapitalize="none">
+      </label>
+      <div style="margin-top:12px">
+        <button type="button" class="btn plain" id="btnSyncConnect">Connect sync</button>
+        <button type="button" class="btn ghost" id="btnSyncDisconnect" hidden>Turn off sync on this device</button>
+      </div>
+    </div>
+
+    <h2>Reports</h2>
+    <div class="card">
+      <p class="data-note">Creates an .xlsx file with three tabs: Transactions Log, Income Log, and a Summary Dashboard with calculated totals.</p>
+      <button type="button" class="btn plain" id="btnExcel">Export Excel report</button>
+    </div>
+
+    <h2>Backup &amp; restore</h2>
+    <div class="card">
+      <p class="data-note">Backups are plain JSON files. Restoring replaces everything in the ledger (on every synced device).</p>
+      <button type="button" class="btn ghost" id="btnExportJson">Download JSON backup</button>
+      <button type="button" class="btn ghost" id="btnImportJson">Restore from JSON backup</button>
+      <input type="file" id="jsonFile" accept=".json,application/json" hidden>
+    </div>
+
+    <h2>Settings</h2>
+    <div class="card">
+      <div class="currency-row">
+        <label for="currencySel" class="lab" style="font-size:.9rem;font-weight:600">Currency symbol</label>
+        <select id="currencySel">
+          <option value="$">$</option>
+          <option value="A$">A$</option>
+          <option value="₹">₹</option>
+          <option value="€">€</option>
+          <option value="£">£</option>
+          <option value="">None</option>
+        </select>
+      </div>
+    </div>
+
+    <h2>Danger zone</h2>
+    <div class="card">
+      <p class="data-note">Removes every entry from the ledger — including from the cloud and every synced device. Download a backup first.</p>
+      <button type="button" class="btn danger" id="btnClear">Clear all data</button>
+    </div>
+  </section>
+</main>
+
+<nav class="tabs">
+  <div class="inner">
+    <button data-view="dashboard" class="active" aria-label="Dashboard">
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+      Dashboard
+    </button>
+    <button data-view="add" aria-label="Add entry">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+      Add
+    </button>
+    <button data-view="history" aria-label="History">
+      <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 3"/></svg>
+      History
+    </button>
+    <button data-view="data" aria-label="Data, sync and export">
+      <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 19h16"/></svg>
+      Data
+    </button>
+  </div>
+</nav>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+
+/* ==================================================================
+   FIREBASE CONFIG — paste your own project's config object here.
+   Firebase console → Project settings → Your apps → SDK setup (Config)
+   Sync stays off (local-only mode) until this is filled in.
+   ================================================================== */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCn-r8MginjpgL7CGcxAr_DpY3XItG8U70",
+  authDomain: "expense-tracker-94e54.firebaseapp.com",
+  projectId: "expense-tracker-94e54",
+  storageBucket: "expense-tracker-94e54.firebasestorage.app",
+  messagingSenderId: "385868041770",
+  appId: "1:385868041770:web:52aa127de5773f08b73d53"
+};
+
+/* =============== Storage =============== */
+const STORE_KEY = "homebook.entries.v1";
+const CUR_KEY   = "homebook.currency.v1";
+const HH_KEY    = "homebook.household.v1";
+let entries = [];
+let currency = "$";
+
+function load(){
+  try{ entries = JSON.parse(localStorage.getItem(STORE_KEY)) || []; }
+  catch(e){ entries = []; }
+  currency = localStorage.getItem(CUR_KEY) ?? "$";
+}
+function persist(){ localStorage.setItem(STORE_KEY, JSON.stringify(entries)); }
+
+/* =============== Helpers =============== */
+const $ = sel => document.querySelector(sel);
+const $$ = sel => Array.from(document.querySelectorAll(sel));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+const todayISO = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+};
+function fmt(n){
+  const v = Number(n) || 0;
+  const s = Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+  return (v < 0 ? "−" : "") + currency + s;
+}
+function niceDate(iso){
+  const d = new Date(iso + "T00:00:00");
+  if (isNaN(d)) return iso;
+  return d.toLocaleDateString(undefined,{weekday:"short", day:"numeric", month:"short", year:"numeric"});
+}
+function toast(msg){
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(()=>t.classList.remove("show"), 2400);
+}
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function sanitizeEntry(x){
+  if (!x || (x.kind!=="income" && x.kind!=="expense")) return null;
+  if (x.person!=="Suyog" && x.person!=="Serena") return null;
+  const amount = Number(x.amount);
+  if (!isFinite(amount) || amount <= 0) return null;
+  if (typeof x.date !== "string") return null;
+  return {
+    id: String(x.id || uid()),
+    kind: x.kind, person: x.person,
+    method: x.method==="Cash" ? "Cash" : "Online",
+    category: String(x.category||""), amount: Math.round(amount*100)/100,
+    date: x.date, notes: String(x.notes||"")
+  };
+}
+
+/* ==================================================================
+   CLOUD SYNC (Firebase Firestore)
+   - Anonymous auth; entries live at households/{code}/entries/{id}
+   - Real-time listener keeps every device in step
+   - Offline persistence: writes queue locally and flush on reconnect
+   - Without config or a code, the app runs local-only exactly as before
+   ================================================================== */
+const Sync = {
+  db: null, unsub: null, active: false,
+  code: localStorage.getItem(HH_KEY) || "",
+
+  configured(){ return !!(FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey); },
+  col(){ return this.db.collection("households").doc(this.code).collection("entries"); },
+
+  setStatus(state, text){
+    const box = $("#syncStatus");
+    box.classList.remove("on","err");
+    if (state) box.classList.add(state);
+    $("#syncStatusText").textContent = text;
+    const dot = $("#syncDot");
+    dot.classList.remove("on","err");
+    if (state) dot.classList.add(state);
+    dot.title = "Sync: " + text;
+  },
+
+  async start(){
+    if (!this.configured()){
+      this.setStatus("", "Not configured — running on this device only");
+      $("#syncNote").textContent = "To enable sync, paste your Firebase config into the FIREBASE_CONFIG block near the top of this file's script, redeploy, then enter a household code here.";
+      $("#btnSyncConnect").disabled = true;
+      return;
+    }
+    if (!this.code){
+      this.setStatus("", "Off — enter a household code to connect");
+      return;
+    }
+    $("#hhCode").value = this.code;
+    try{
+      if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+      this.db = firebase.firestore();
+      try{ await this.db.enablePersistence({synchronizeTabs:true}); }catch(e){ /* multi-tab or unsupported: fine */ }
+      await firebase.auth().signInAnonymously();
+
+      // First connection from a device that already has local entries:
+      // push anything the cloud doesn't have yet, so nothing is lost.
+      const localOnly = entries.slice();
+      this.subscribe();
+      if (localOnly.length){
+        const snap = await this.col().get();
+        const cloudIds = new Set(snap.docs.map(d=>d.id));
+        const missing = localOnly.filter(e=>!cloudIds.has(e.id));
+        if (missing.length) await this.writeMany(missing);
+      }
+    }catch(err){
+      console.error(err);
+      this.setStatus("err", "Couldn't connect — check config and internet");
+    }
+  },
+
+  subscribe(){
+    if (this.unsub) this.unsub();
+    this.unsub = this.col().orderBy("date").onSnapshot(snap=>{
+      this.active = true;
+      entries = snap.docs.map(d=>sanitizeEntry(d.data())).filter(Boolean);
+      persist();
+      renderAll();
+      const pending = snap.metadata.hasPendingWrites || snap.metadata.fromCache;
+      this.setStatus("on", pending ? "Synced (offline changes will upload)" : "Synced");
+    }, err=>{
+      console.error(err);
+      this.active = false;
+      this.setStatus("err", "Sync error — check Firestore rules");
+    });
+  },
+
+  async add(entry){ if (this.active) this.col().doc(entry.id).set(entry).catch(console.error); },
+  async remove(id){ if (this.active) this.col().doc(id).delete().catch(console.error); },
+
+  async writeMany(list){
+    for (let i=0; i<list.length; i+=400){
+      const batch = this.db.batch();
+      list.slice(i,i+400).forEach(e=>batch.set(this.col().doc(e.id), e));
+      await batch.commit();
+    }
+  },
+  async deleteAll(){
+    const snap = await this.col().get();
+    const docs = snap.docs;
+    for (let i=0; i<docs.length; i+=400){
+      const batch = this.db.batch();
+      docs.slice(i,i+400).forEach(d=>batch.delete(d.ref));
+      await batch.commit();
+    }
+  },
+
+  connect(code){
+    this.code = code;
+    localStorage.setItem(HH_KEY, code);
+    $("#btnSyncDisconnect").hidden = false;
+    this.start();
+  },
+  disconnect(){
+    if (this.unsub) this.unsub();
+    this.unsub = null; this.active = false; this.code = "";
+    localStorage.removeItem(HH_KEY);
+    $("#btnSyncDisconnect").hidden = true;
+    this.setStatus("", "Off — data stays on this device only");
+    toast("Sync turned off on this device");
+  }
+};
+
+$("#btnSyncConnect").addEventListener("click", ()=>{
+  const code = $("#hhCode").value.trim().replace(/[\/\s]+/g,"-");
+  if (code.length < 8){ toast("Use a longer code — at least 8 characters"); return; }
+  $("#hhCode").value = code;
+  Sync.connect(code);
+  toast("Connecting…");
+});
+$("#btnSyncDisconnect").addEventListener("click", ()=>{
+  if (confirm("Turn off sync on this device? Your entries stay in the cloud and on other devices.")) Sync.disconnect();
+});
+
+/* =============== Entry write/delete (local + cloud) =============== */
+function addEntry(entry){
+  entries.push(entry);
+  persist(); renderAll();
+  Sync.add(entry);
+}
+function removeEntry(id){
+  entries = entries.filter(x=>x.id !== id);
+  persist(); renderAll();
+  Sync.remove(id);
+}
+
+/* =============== Tabs =============== */
+$$("nav.tabs button").forEach(btn=>{
+  btn.addEventListener("click", ()=>{
+    $$("nav.tabs button").forEach(b=>b.classList.toggle("active", b===btn));
+    $$("section.view").forEach(v=>v.classList.toggle("active", v.id === "view-"+btn.dataset.view));
+    window.scrollTo({top:0});
+  });
+});
+
+/* =============== Segmented controls =============== */
+function segValue(id){ return $("#"+id+" button.on")?.dataset.val; }
+function segSet(id, val){
+  $$("#"+id+" button").forEach(b=>b.classList.toggle("on", b.dataset.val===val));
+}
+function segInit(id, onChange){
+  $$("#"+id+" button").forEach(b=>{
+    b.addEventListener("click", ()=>{
+      if (b.disabled) return;
+      segSet(id, b.dataset.val);
+      if (onChange) onChange(b.dataset.val);
+    });
+  });
+}
+
+segInit("incPerson", val=>{
+  const cashBtn = $('#incType button[data-val="Cash"]');
+  if (val === "Suyog"){
+    cashBtn.disabled = true;
+    segSet("incType","Online");
+    $("#incTypeHint").hidden = false;
+  } else {
+    cashBtn.disabled = false;
+    $("#incTypeHint").hidden = true;
+  }
+});
+segInit("incType");
+$('#incType button[data-val="Cash"]').disabled = true;
+
+segInit("expPerson", val=>{
+  if (val === "Suyog") segSet("expMethod","Online");
+});
+segInit("expMethod");
+
+/* =============== Form switch =============== */
+function showForm(kind){
+  const inc = kind === "income";
+  $("#incomeForm").hidden = !inc;
+  $("#expenseForm").hidden = inc;
+  $("#swIncome").classList.toggle("on", inc);
+  $("#swIncome").setAttribute("aria-selected", inc);
+  $("#swExpense").classList.toggle("on", !inc);
+  $("#swExpense").setAttribute("aria-selected", !inc);
+}
+$("#swIncome").addEventListener("click", ()=>showForm("income"));
+$("#swExpense").addEventListener("click", ()=>showForm("expense"));
+
+$("#expCategory").addEventListener("change", e=>{
+  const custom = e.target.value === "__custom";
+  $("#customCatField").hidden = !custom;
+  $("#expCustomCat").required = custom;
+  if (custom) $("#expCustomCat").focus();
+});
+
+/* =============== Saving entries =============== */
+$("#incomeForm").addEventListener("submit", e=>{
+  e.preventDefault();
+  const amount = parseFloat($("#incAmount").value);
+  if (!(amount > 0)) { toast("Enter an amount above zero"); return; }
+  addEntry({
+    id: uid(), kind: "income",
+    person: segValue("incPerson"),
+    method: segValue("incType"),
+    category: "",
+    amount: Math.round(amount*100)/100,
+    date: $("#incDate").value || todayISO(),
+    notes: $("#incNotes").value.trim()
+  });
+  $("#incAmount").value = ""; $("#incNotes").value = "";
+  toast("Income saved");
+  $("#incAmount").focus();
+});
+
+$("#expenseForm").addEventListener("submit", e=>{
+  e.preventDefault();
+  const amount = parseFloat($("#expAmount").value);
+  if (!(amount > 0)) { toast("Enter an amount above zero"); return; }
+  let category = $("#expCategory").value;
+  if (category === "__custom"){
+    category = $("#expCustomCat").value.trim();
+    if (!category){ toast("Type a custom category"); $("#expCustomCat").focus(); return; }
+  }
+  addEntry({
+    id: uid(), kind: "expense",
+    person: segValue("expPerson"),
+    method: segValue("expMethod"),
+    category,
+    amount: Math.round(amount*100)/100,
+    date: $("#expDate").value || todayISO(),
+    notes: $("#expNotes").value.trim()
+  });
+  $("#expAmount").value = ""; $("#expNotes").value = "";
+  toast("Expense saved");
+  $("#expAmount").focus();
+});
+
+/* =============== Summaries =============== */
+function sum(list){ return list.reduce((a,e)=>a+e.amount, 0); }
+function calc(){
+  const inc = entries.filter(e=>e.kind==="income");
+  const exp = entries.filter(e=>e.kind==="expense");
+  const by = (list, f) => list.filter(f);
+
+  const s = {
+    serEarnCash:   sum(by(inc, e=>e.person==="Serena" && e.method==="Cash")),
+    serEarnOnline: sum(by(inc, e=>e.person==="Serena" && e.method==="Online")),
+    suyEarnOnline: sum(by(inc, e=>e.person==="Suyog")),
+    serExpTotal:   sum(by(exp, e=>e.person==="Serena")),
+    suyExpTotal:   sum(by(exp, e=>e.person==="Suyog")),
+    suyExpOnline:  sum(by(exp, e=>e.person==="Suyog" && e.method==="Online")),
+  };
+  s.serEarnTotal = s.serEarnCash + s.serEarnOnline;
+  s.suyBalance = s.suyEarnOnline - s.suyExpTotal;
+  s.serBalance = s.serEarnTotal - s.serExpTotal;
+
+  s.serMatrix = {};
+  by(exp, e=>e.person==="Serena").forEach(e=>{
+    const row = s.serMatrix[e.category] ??= {Cash:0, Online:0};
+    row[e.method === "Cash" ? "Cash" : "Online"] += e.amount;
+  });
+
+  s.suyCats = {};
+  by(exp, e=>e.person==="Suyog" && e.method==="Online").forEach(e=>{
+    s.suyCats[e.category] = (s.suyCats[e.category]||0) + e.amount;
+  });
+  return s;
+}
+
+/* =============== Rendering =============== */
+function renderDashboard(){
+  const s = calc();
+
+  const setBal = (id, subId, val, earn, spent) => {
+    const el = $("#"+id);
+    el.textContent = fmt(val);
+    el.classList.toggle("neg", val < 0);
+    $("#"+subId).textContent = `in ${fmt(earn)} · out ${fmt(spent)}`;
+  };
+  setBal("balSuyog","balSuyogSub", s.suyBalance, s.suyEarnOnline, s.suyExpTotal);
+  setBal("balSerena","balSerenaSub", s.serBalance, s.serEarnTotal, s.serExpTotal);
+
+  $("#serEarnCash").textContent   = fmt(s.serEarnCash);
+  $("#serEarnOnline").textContent = fmt(s.serEarnOnline);
+  $("#serEarnTotal").textContent  = fmt(s.serEarnTotal);
+  $("#suyEarnOnline").textContent = fmt(s.suyEarnOnline);
+
+  const serCats = Object.keys(s.serMatrix).sort();
+  if (!serCats.length){
+    $("#serSpendTable").innerHTML = '<p class="empty">No expenses yet.</p>';
+  } else {
+    let tc=0, to=0;
+    const rows = serCats.map(c=>{
+      const r = s.serMatrix[c]; tc+=r.Cash; to+=r.Online;
+      return `<tr><td>${escapeHtml(c)}</td><td class="num">${fmt(r.Cash)}</td><td class="num">${fmt(r.Online)}</td><td class="num"><strong>${fmt(r.Cash+r.Online)}</strong></td></tr>`;
+    }).join("");
+    $("#serSpendTable").innerHTML =
+      `<table class="breakdown"><thead><tr><th>Category</th><th>Cash</th><th>Online</th><th>Total</th></tr></thead>
+       <tbody>${rows}</tbody>
+       <tfoot><tr><td>Total spent</td><td class="num">${fmt(tc)}</td><td class="num">${fmt(to)}</td><td class="num">${fmt(tc+to)}</td></tr></tfoot></table>`;
+  }
+
+  const suyCats = Object.keys(s.suyCats).sort();
+  if (!suyCats.length){
+    $("#suySpendTable").innerHTML = '<p class="empty">No online expenses yet.</p>';
+  } else {
+    const rows = suyCats.map(c=>`<tr><td>${escapeHtml(c)}</td><td class="num">${fmt(s.suyCats[c])}</td></tr>`).join("");
+    $("#suySpendTable").innerHTML =
+      `<table class="breakdown"><thead><tr><th>Category</th><th>Spent</th></tr></thead>
+       <tbody>${rows}</tbody>
+       <tfoot><tr><td>Total online spend</td><td class="num">${fmt(s.suyExpOnline)}</td></tr></tfoot></table>`;
+  }
+
+  const setOv = (id,val)=>{
+    const el = $("#"+id);
+    el.textContent = fmt(val);
+    el.classList.toggle("neg", val<0);
+    el.classList.toggle("pos", val>0);
+  };
+  setOv("ovSuyog", s.suyBalance);
+  setOv("ovSerena", s.serBalance);
+  setOv("ovTotal", s.suyBalance + s.serBalance);
+}
+
+let historyFilter = "all";
+$$("#filterChips button").forEach(b=>{
+  b.addEventListener("click", ()=>{
+    historyFilter = b.dataset.f;
+    $$("#filterChips button").forEach(x=>x.classList.toggle("on", x===b));
+    renderHistory();
+  });
+});
+
+function renderHistory(){
+  const list = entries
+    .filter(e=>{
+      if (historyFilter==="all") return true;
+      if (historyFilter==="income" || historyFilter==="expense") return e.kind===historyFilter;
+      return e.person===historyFilter;
+    })
+    .slice()
+    .sort((a,b)=> b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+
+  if (!list.length){
+    $("#historyList").innerHTML = '<p class="empty">Nothing here yet. Add your first entry from the Add tab.</p>';
+    return;
+  }
+  let html = "", lastDate = "";
+  for (const e of list){
+    if (e.date !== lastDate){
+      html += `<div class="day-head num">${niceDate(e.date)}</div>`;
+      lastDate = e.date;
+    }
+    const isInc = e.kind==="income";
+    const title = isInc ? "Income" : escapeHtml(e.category);
+    html += `<div class="txn">
+      <div class="mid">
+        <div class="top-line">
+          <span class="cat">${title}</span>
+          <span class="badge ${e.person==="Suyog"?"suyog":"serena"}">${e.person}</span>
+          <span class="badge method">${e.method==="Cash"?"Cash":"Online"}</span>
+        </div>
+        ${e.notes ? `<div class="notes">${escapeHtml(e.notes)}</div>` : ""}
+      </div>
+      <span class="amt num ${isInc?"inc":"exp"}">${isInc?"+":"−"}${fmt(e.amount).replace("−","")}</span>
+      <button class="del" data-id="${e.id}" aria-label="Delete entry">
+        <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>
+      </button>
+    </div>`;
+  }
+  $("#historyList").innerHTML = html;
+}
+
+$("#historyList").addEventListener("click", e=>{
+  const btn = e.target.closest(".del");
+  if (!btn) return;
+  if (!confirm("Delete this entry? It will be removed from every synced device.")) return;
+  removeEntry(btn.dataset.id);
+  toast("Entry deleted");
+});
+
+function renderAll(){ renderDashboard(); renderHistory(); }
+
+/* =============== Excel export =============== */
+$("#btnExcel").addEventListener("click", ()=>{
+  if (typeof XLSX === "undefined"){
+    toast("Excel library didn't load — check your connection");
+    return;
+  }
+  if (!entries.length){ toast("Nothing to export yet"); return; }
+  const s = calc();
+  const wb = XLSX.utils.book_new();
+  const sortByDate = (a,b)=>a.date.localeCompare(b.date);
+
+  const expRows = entries.filter(e=>e.kind==="expense").sort(sortByDate)
+    .map(e=>({ Date:e.date, Person:e.person, Category:e.category, "Payment Method":e.method, Amount:e.amount, Notes:e.notes }));
+  const wsExp = XLSX.utils.json_to_sheet(expRows.length?expRows:[{Date:"",Person:"",Category:"","Payment Method":"",Amount:"",Notes:""}]);
+  wsExp["!cols"] = [{wch:12},{wch:10},{wch:20},{wch:16},{wch:12},{wch:32}];
+  XLSX.utils.book_append_sheet(wb, wsExp, "Transactions Log");
+
+  const incRows = entries.filter(e=>e.kind==="income").sort(sortByDate)
+    .map(e=>({ Date:e.date, Person:e.person, Type:e.method, Amount:e.amount, Notes:e.notes }));
+  const wsInc = XLSX.utils.json_to_sheet(incRows.length?incRows:[{Date:"",Person:"",Type:"",Amount:"",Notes:""}]);
+  wsInc["!cols"] = [{wch:12},{wch:10},{wch:10},{wch:12},{wch:32}];
+  XLSX.utils.book_append_sheet(wb, wsInc, "Income Log");
+
+  const aoa = [];
+  aoa.push(["HOMEBOOK SUMMARY", ""], ["Generated", new Date().toLocaleString()], []);
+  aoa.push(["SERENA — EARNINGS", ""]);
+  aoa.push(["Cash", s.serEarnCash]);
+  aoa.push(["Online", s.serEarnOnline]);
+  aoa.push(["Total earnings", s.serEarnTotal]);
+  aoa.push([]);
+  aoa.push(["SERENA — SPENDING", "Cash", "Online", "Total"]);
+  let stc=0, sto=0;
+  Object.keys(s.serMatrix).sort().forEach(c=>{
+    const r = s.serMatrix[c]; stc+=r.Cash; sto+=r.Online;
+    aoa.push([c, r.Cash, r.Online, r.Cash + r.Online]);
+  });
+  aoa.push(["Total spent", stc, sto, stc+sto]);
+  aoa.push([]);
+  aoa.push(["SUYOG — EARNINGS", ""]);
+  aoa.push(["Online earnings", s.suyEarnOnline]);
+  aoa.push([]);
+  aoa.push(["SUYOG — ONLINE SPENDING", "Amount"]);
+  Object.keys(s.suyCats).sort().forEach(c=>aoa.push([c, s.suyCats[c]]));
+  aoa.push(["Total online spend", s.suyExpOnline]);
+  aoa.push([]);
+  aoa.push(["BALANCE OVERVIEW", "Earnings", "Expenses", "Balance"]);
+  aoa.push(["Suyog", s.suyEarnOnline, s.suyExpTotal, s.suyBalance]);
+  aoa.push(["Serena", s.serEarnTotal, s.serExpTotal, s.serBalance]);
+  aoa.push(["Household", s.suyEarnOnline + s.serEarnTotal, s.suyExpTotal + s.serExpTotal, s.suyBalance + s.serBalance]);
+  const wsSum = XLSX.utils.aoa_to_sheet(aoa);
+  wsSum["!cols"] = [{wch:26},{wch:14},{wch:14},{wch:14}];
+  XLSX.utils.book_append_sheet(wb, wsSum, "Summary Dashboard");
+
+  XLSX.writeFile(wb, `homebook-report-${todayISO()}.xlsx`);
+  toast("Excel report downloaded");
+});
+
+/* =============== JSON backup / restore =============== */
+$("#btnExportJson").addEventListener("click", ()=>{
+  const blob = new Blob(
+    [JSON.stringify({app:"homebook", version:2, exported:new Date().toISOString(), entries}, null, 2)],
+    {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `homebook-backup-${todayISO()}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast("Backup downloaded");
+});
+
+$("#btnImportJson").addEventListener("click", ()=>$("#jsonFile").click());
+$("#jsonFile").addEventListener("change", e=>{
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async ()=>{
+    try{
+      const data = JSON.parse(reader.result);
+      const list = Array.isArray(data) ? data : data.entries;
+      if (!Array.isArray(list)) throw new Error("bad shape");
+      const clean = list.map(sanitizeEntry).filter(Boolean);
+      if (!clean.length) throw new Error("no entries");
+      if (!confirm(`Restore ${clean.length} entries? This replaces the ${entries.length} entries currently in the ledger.`)) return;
+      if (Sync.active){
+        toast("Restoring to the cloud…");
+        await Sync.deleteAll();
+        await Sync.writeMany(clean);
+        // snapshot listener will refresh entries
+      } else {
+        entries = clean;
+        persist(); renderAll();
+      }
+      toast(`Restored ${clean.length} entries`);
+    }catch(err){
+      console.error(err);
+      toast("That file isn't a valid Homebook backup");
+    }finally{
+      e.target.value = "";
+    }
+  };
+  reader.readAsText(file);
+});
+
+/* =============== Clear data =============== */
+$("#btnClear").addEventListener("click", async ()=>{
+  if (!entries.length){ toast("Nothing to clear"); return; }
+  const scope = Sync.active ? " from the cloud and every synced device" : "";
+  if (!confirm(`Delete all ${entries.length} entries${scope}? This can't be undone.`)) return;
+  if (!confirm("Last check — really delete everything?")) return;
+  if (Sync.active){
+    toast("Clearing…");
+    try{ await Sync.deleteAll(); }catch(err){ console.error(err); toast("Cloud clear failed — try again"); return; }
+  }
+  entries = [];
+  persist(); renderAll();
+  toast("All data cleared");
+});
+
+/* =============== Currency =============== */
+$("#currencySel").addEventListener("change", e=>{
+  currency = e.target.value;
+  localStorage.setItem(CUR_KEY, currency);
+  renderAll();
+});
+
+/* =============== Init =============== */
+load();
+$("#currencySel").value = currency;
+$("#incDate").value = todayISO();
+$("#expDate").value = todayISO();
+$("#todayLabel").textContent = new Date().toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"});
+if (Sync.code) $("#btnSyncDisconnect").hidden = false;
+renderAll();
+Sync.start();
+</script>
+</body>
+</html>
